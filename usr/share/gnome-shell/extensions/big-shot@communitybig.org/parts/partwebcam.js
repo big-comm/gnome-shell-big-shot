@@ -1206,7 +1206,10 @@ export class PartWebcam extends PartUI {
                 this._applyMaskToPixels(data, fw, fh);
 
                 if (!this._coglCtx) {
-                    const backend = Clutter.get_default_backend();
+                    // Clutter.get_default_backend() is gone in GNOME 51;
+                    // the stage's context carries the backend instead.
+                    const backend = global.stage.context?.get_backend?.() ??
+                        Clutter.get_default_backend();
                     this._coglCtx = backend.get_cogl_context();
                 }
 
@@ -1227,8 +1230,13 @@ export class PartWebcam extends PartUI {
             } finally {
                 buffer.unmap(mapInfo);
             }
-        } catch {
-            // Skip frame on error
+        } catch (e) {
+            // Skip the frame, but say why once: a silent failure here
+            // leaves an empty overlay with the camera light on.
+            if (!this._frameErrorLogged) {
+                this._frameErrorLogged = true;
+                console.error(`[Big Shot Webcam] Frame render failed: ${e.message}`);
+            }
         }
     }
 

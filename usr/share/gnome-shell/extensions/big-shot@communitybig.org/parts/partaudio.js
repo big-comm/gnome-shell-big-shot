@@ -23,6 +23,16 @@ import * as Screenshot from 'resource:///org/gnome/shell/ui/screenshot.js';
 
 import { PartUI } from './partbase.js';
 
+// mp4mux and webmmux interleave by timestamp, so they stop pulling audio
+// whenever the video branch falls behind — and the screencast stream does
+// fall behind: PipeWire only delivers a frame when the compositor sends one.
+// A default queue holds 1 s; once it fills, pulsesrc blocks and the sound
+// server discards the microphone in the meantime, leaving ~1 s islands of
+// audio between silent gaps. Hold up to 30 s of raw audio instead (about
+// 5.5 MB of S16 stereo at 48 kHz), so a video stall delays the audio
+// instead of deleting it.
+const AUDIO_QUEUE = 'queue max-size-time=30000000000 max-size-buffers=0 max-size-bytes=0';
+
 /**
  * A Clutter constraint to snap allocation to pixel boundaries.
  * Resolves sub-pixel positioning on some displays.
@@ -238,7 +248,7 @@ export class PartAudio extends PartUI {
                 'audioconvert',
                 'audioresample',
                 `capsfilter caps=audio/x-raw,format=S16LE,rate=48000,channels=${desktopChannels},layout=interleaved`,
-                'queue',
+                AUDIO_QUEUE,
             ].join(' ! ');
         }
 
@@ -267,7 +277,7 @@ export class PartAudio extends PartUI {
                 'audioconvert',
                 'audioresample',
                 `capsfilter caps=audio/x-raw,format=S16LE,rate=48000,channels=${targetMicChannels},layout=interleaved`,
-                'queue',
+                AUDIO_QUEUE,
             ].join(' ! ');
         }
 
@@ -276,7 +286,7 @@ export class PartAudio extends PartUI {
             const result = [
                 `${desktopSource} ! audiomixer name=am latency=100000000`,
                 `${micSource} ! am.`,
-                `am. ! audioconvert ! audioresample ! capsfilter caps=audio/x-raw,format=S16LE,rate=48000,channels=${desktopChannels},layout=interleaved ! queue`,
+                `am. ! audioconvert ! audioresample ! capsfilter caps=audio/x-raw,format=S16LE,rate=48000,channels=${desktopChannels},layout=interleaved ! ${AUDIO_QUEUE}`,
             ].join(' ');
             return result;
         }

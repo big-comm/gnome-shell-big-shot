@@ -601,3 +601,22 @@ test('annotated capture does not encode the same PNG twice', async () => {
         /Gio\.File\.new_for_path\(tmpAnnotated\)\.load_bytes\(null\)/g) ?? [];
     assert.equal(reads.length, 2);
 });
+
+test('a video stall delays the audio instead of dropping it', async () => {
+    const audioPath = new URL(
+        '../usr/share/gnome-shell/extensions/big-shot@communitybig.org/parts/partaudio.js',
+        import.meta.url,
+    );
+    const source = await readFile(audioPath, 'utf8');
+    const queue = source.match(/const AUDIO_QUEUE = '([^']+)'/);
+
+    assert.ok(queue, 'audio branches share one queue definition');
+    // The muxer stops pulling audio while it waits for video; a default
+    // 1 s queue then blocks pulsesrc and the sound server drops the voice.
+    const seconds = Number(queue[1].match(/max-size-time=(\d+)/)[1]) / 1e9;
+    assert.ok(seconds >= 10, `audio queue holds ${seconds} s`);
+    assert.match(queue[1], /max-size-buffers=0/);
+    assert.match(queue[1], /max-size-bytes=0/);
+    // No audio branch falls back to a bare, 1-second queue.
+    assert.doesNotMatch(source, /'queue',|layout=interleaved ! queue`/);
+});
