@@ -492,11 +492,18 @@ test('the screenshot timer captures the live screen without the UI', async () =>
     ]);
 
     assert.match(toolbar, /this\._captureDelaySteps = \[0, 3, 5, 10\]/);
-    assert.match(toolbar, /get captureDelay\(\) \{ return this\._captureDelay; \}/);
+    // One shot per arming: the capture reads the delay through the method
+    // that clears it, and a session closed without a shot clears it too.
+    assert.match(toolbar, /consumeCaptureDelay\(\) \{/);
+    assert.match(toolbar,
+        /'notify::visible', \(\) => this\._onUIVisibilityChanged\(\)/);
+    const hidden = toolbar.slice(toolbar.indexOf('_onUIVisibilityChanged() {'));
+    assert.match(hidden.slice(0, hidden.indexOf('\n    }')),
+        /\} else \{[\s\S]*this\._setCaptureDelay\(0\);/);
 
     // The UI closes right after _saveScreenshot returns, so the geometry has
     // to be read before scheduling and the shot taken live afterwards.
-    assert.match(source, /const delay = ext\._toolbar\?\.captureDelay \?\? 0;/);
+    assert.match(source, /const delay = ext\._toolbar\?\.consumeCaptureDelay\(\) \?\? 0;/);
     assert.match(source, /ext\._selectedCaptureGeometry\(this\)/);
     assert.match(source, /new Shell\.Screenshot\(\)/);
     assert.match(source, /screenshot_area\(x, y, width, height, stream/);
@@ -514,7 +521,7 @@ test('the screenshot timer captures the live screen without the UI', async () =>
     // Copy and Save As bypass _saveScreenshot entirely, so the timer has to
     // be wired there too — that gap made the toolbar buttons ignore it.
     assert.match(source,
-        /\(action === 'copy' \|\| action === 'save-as'\)/);
+        /const captures = action === 'copy' \|\| action === 'save-as';/);
     assert.match(source,
         /this\._startDelayedCapture\(\s*geometry, delay, enableSerial, action, annotations\)/);
     // The overlay dies with the UI, so the annotations must be copied before
