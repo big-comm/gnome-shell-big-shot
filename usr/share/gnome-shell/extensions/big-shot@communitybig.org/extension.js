@@ -1092,7 +1092,7 @@ export default class BigShotExtension extends Extension {
             // Timer set: the UI closes right after this returns, so read the
             // selection now and capture the live screen once it is gone.
             // Annotations are re-drawn onto that capture afterwards.
-            const delay = ext._toolbar?.captureDelay ?? 0;
+            const delay = ext._toolbar?.consumeCaptureDelay() ?? 0;
             if (delay > 0) {
                 const geometry = ext._selectedCaptureGeometry(this);
                 if (geometry) {
@@ -1983,8 +1983,11 @@ export default class BigShotExtension extends Extension {
             // With a timer armed the user wants the screen as it will look
             // after the countdown, so close the UI and grab it live instead —
             // the same path the capture button takes.
-            const delay = this._toolbar?.captureDelay ?? 0;
-            if (delay > 0 && (action === 'copy' || action === 'save-as')) {
+            const captures = action === 'copy' || action === 'save-as';
+            const delay = captures
+                ? this._toolbar?.consumeCaptureDelay() ?? 0
+                : 0;
+            if (delay > 0) {
                 const geometry = this._selectedCaptureGeometry(ui);
                 if (geometry) {
                     // Snapshot before closing: ui.close() tears the overlay
