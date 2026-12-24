@@ -445,11 +445,17 @@ test('subprocess output is read by shape, and GPU detection never gates on one t
     const runMethod = source.slice(runStart, runEnd);
 
     assert.ok(runStart >= 0 && runEnd > runStart);
-    // GJS resolves the promisified call to [stdout, stderr]. Destructuring a
-    // leading boolean that is not there reads stderr as stdout and yields ""
-    // with no error, which silently disabled GPU detection and OCR.
+    // Finish results differ by binding: some prepend the gboolean success.
+    // Destructuring a leading boolean that is not there reads stderr as
+    // stdout and yields "" with no error, which silently disabled GPU
+    // detection and OCR.
     assert.doesNotMatch(runMethod, /const \[, stdout, stderr\] = await/);
     assert.match(runMethod, /typeof reply\[0\] === 'boolean'/);
+    // GJS 1.90 (GNOME 51) does not promisify GIO async methods, so the awaited
+    // form threw and _checkGstreamerElement reported every element missing:
+    // no pipeline config, GNOME's video-only fallback, silent recordings.
+    assert.doesNotMatch(runMethod, /await [A-Za-z_.]*\.communicate_utf8_async\(/);
+    assert.match(runMethod, /communicate_utf8_async\(null, null, \(proc, result\)/);
 
     const gpuStart = source.indexOf('    async _detectGpuVendors()');
     const gpuEnd = source.indexOf('    async _checkGstreamerElement(', gpuStart);

@@ -860,12 +860,21 @@ export default class BigShotExtension extends Extension {
         registry.add(task);
 
         try {
-            // GJS resolves the promisified call to [stdout, stderr]; the
-            // gboolean return value is dropped because failures reject the
-            // promise instead. Older bindings prepended that boolean, so pick
-            // the strings by shape rather than by a fixed position — reading
-            // the wrong slot silently yields empty output, not an error.
-            const reply = await task.proc.communicate_utf8_async(null, null);
+            // GJS 1.90 (GNOME 51) does not promisify GIO async methods: the
+            // awaited call threw, so every probe read as "missing element".
+            // The callback form works on every version without patching Gio
+            // process-wide, which would leak into other extensions. Finish
+            // results differ by binding: older ones prepend the gboolean
+            // success, so pick the strings by shape, never by position.
+            const reply = await new Promise((resolve, reject) => {
+                task.proc.communicate_utf8_async(null, null, (proc, result) => {
+                    try {
+                        resolve(proc.communicate_utf8_finish(result));
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+            });
             const [stdout, stderr] = typeof reply[0] === 'boolean'
                 ? [reply[1], reply[2]]
                 : [reply[0], reply[1]];
